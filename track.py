@@ -44,13 +44,20 @@ TRACK1_BLOCKS = [
     [(202, 544), (363, 544), (363, 705)],
 ]
 
+# Start/finish line across the start straight (left column), native coords.
+# Driving *up* the straight (the race direction) across it counts as +1, see
+# Track.finish_crossing (the point order sets the direction). It sits just
+# behind the car's starting spot.
+TRACK1_FINISH = ((131.5, 407), (0, 407))
+
 TIRE_RADIUS = 7          # radius of one tire in the barrier, screen pixels
 GRASS = 0
 ROAD = 1
 
 
 class Track:
-    def __init__(self, track_img, walls, scale=1.0, tire_radius=TIRE_RADIUS, blocks=()):
+    def __init__(self, track_img, walls, scale=1.0, tire_radius=TIRE_RADIUS, blocks=(),
+                 finish_line=None):
         self.width, self.height = track_img.get_size()
         # opaque pixels are asphalt + kerbs; transparent pixels show the grass
         self.road_mask = pygame.mask.from_surface(track_img, 127)
@@ -58,6 +65,8 @@ class Track:
         self.walls = [(pygame.Vector2(a) * scale, pygame.Vector2(b) * scale)
                       for a, b in walls]
         self.blocks = [[pygame.Vector2(p) * scale for p in poly] for poly in blocks]
+        self.finish_line = (tuple(pygame.Vector2(p) * scale for p in finish_line)
+                            if finish_line else None)
         # a block collides through its outline (the inside is unreachable)
         self.block_edges = [(poly[i], poly[(i + 1) % len(poly)])
                             for poly in self.blocks for i in range(len(poly))]
@@ -82,6 +91,31 @@ class Track:
         """Fraction (0..1) of the given points (e.g. the 4 wheels) on grass."""
         on_grass = sum(1 for p in points if self.surface_at(p[0], p[1]) == GRASS)
         return on_grass / len(points)
+
+    # -- finish line -----------------------------------------------------------
+    def finish_crossing(self, prev, cur):
+        """+1 if moving prev->cur crosses the finish line in the race
+        direction, -1 if crossing it backwards, 0 otherwise. The race
+        direction is from the line's left side to its right side (looking from
+        its first point to its second; screen y points down)."""
+        if self.finish_line is None:
+            return 0
+        a, b = self.finish_line
+        ab = b - a
+
+        def side(p):
+            return ab.x * (p[1] - a.y) - ab.y * (p[0] - a.x)
+
+        s_prev, s_cur = side(prev), side(cur)
+        if (s_prev < 0) == (s_cur < 0):
+            return 0
+        # where along the line did the crossing happen? must be within it
+        t = s_prev / (s_prev - s_cur)
+        hit = pygame.Vector2(prev) + (pygame.Vector2(cur) - pygame.Vector2(prev)) * t
+        u = (hit - a).dot(ab) / ab.length_squared()
+        if not 0 <= u <= 1:
+            return 0
+        return 1 if s_cur >= 0 else -1
 
     # -- walls -------------------------------------------------------------
     def all_segments(self):

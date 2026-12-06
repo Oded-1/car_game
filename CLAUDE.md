@@ -26,7 +26,7 @@ There is no `requirements.txt`, build step, lint config, or test suite in this r
 
 ## Architecture
 
-Three files make up the whole game:
+Four files make up the whole game:
 
 - **`main.py`** — entry point. Loads images from `public/`, defines the car classes, and runs the main game loop.
   - `AbstractCar` — base class holding movement physics: `rotate`, `move_forward`, `move_backward`, `move`, `collide` (mask-based overlap check, currently unused by the loop), `reset`. Subclasses must set class attributes `IMG` and `START_POS`.
@@ -36,13 +36,14 @@ Three files make up the whole game:
   - The `while running` loop computes `delta_time` from `clock.tick(FPS)` (clamped to `[0.001, 0.1]`) so movement speed is frame-rate independent, then handles the `QUIT` event, applies input, clears the screen, and draws. Several pipeline steps are stubbed out as empty comments (hitbox setup, collision checks/response, text rendering) — see "Known gaps".
 - **`track.py`** — pure track logic, no rendering needed: `Track` builds a road mask from `track1.png` (transparent = grass), exposes `surface_at`/`grass_ratio`, holds the tire-barrier segments (`TRACK1_WALLS`, in native 900x900 image coords, scaled with the map) plus invisible window-edge walls, and `push_out_circle` for collision. `ray_distance` is there for future AI sensors. `build_wall_surface` pre-renders the tire stacks once.
   - The car gets `player_car.track = track`; `AbstractCar.move()` calls `apply_surface` (grass speed cap/drag/grip loss, blended by how many wheels are on grass) and sub-steps movement calling `resolve_walls` (3 circles along the car vs wall capsules; low restitution, speed scrubbed, `forward_speed` reset to match). `last_impact` records the last hit speed.
+- **`race.py`** — pure race rules: `Race` state machine (`menu` → `countdown` → `racing` → `finished`), lap timer (sim time, summed `dt`), net finish-line crossings (reversing over the line counts -1, so it can't be cheated), best time persisted to `best_time.txt` (gitignored; pass `best_time_file=None` to disable). The checkpoint check belongs in `Race.update` before a lap is counted. `main.py` draws a HUD bar above the track (the track renders to a separate `world` surface offset by `HUD_HEIGHT`, so game coordinates still match the track image) plus the menu/countdown/results overlays.
 - **`methods.py`** — small Pygame helper functions used by `main.py`: `scale_image` (scales a surface by a factor), `blit_rotate_center` (rotates an image around its own center rather than the top-left corner), `blit_text_center` (centers rendered text on the window).
 
 Assets live in `public/`: `track1.png` / `track1_border.png` (the track and its collision mask source), `car_red.png` (player sprite), `finish.png` and `ariel.jpeg` (not currently loaded by `main.py`).
 
 ## Known gaps
 
-No laps/finish line, win/lose state, or HUD yet. `AbstractCar.collide(mask)` (pixel-perfect mask overlap) is still unused; wall blocking goes through `resolve_walls`. To add/move a tire barrier, edit `TRACK1_WALLS` (straight lines) or `TRACK1_BLOCKS` (filled tire polygons) in `track.py`; each runs down the measured centre of its kerb island or grass channel, so keep new ones off the asphalt.
+No checkpoints yet (a lap = crossing the finish line `TRACK1_FINISH` upward after going round; the car starts facing up, `PlayerCar.START_ANGLE = 180`); race is 1 lap. `AbstractCar.collide(mask)` (pixel-perfect mask overlap) is still unused; wall blocking goes through `resolve_walls`. To add/move a tire barrier, edit `TRACK1_WALLS` (straight lines) or `TRACK1_BLOCKS` (filled tire polygons) in `track.py`; each runs down the measured centre of its kerb island or grass channel, so keep new ones off the asphalt.
 
 ## Roadmap: AI player
 

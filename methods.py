@@ -22,3 +22,14 @@ def draw_skid_mark(win, pos, angle, alpha, size=(4, 10), color=(25, 25, 25)):
     rotated = pygame.transform.rotate(mark, angle)
     rect = rotated.get_rect(center=(round(pos.x), round(pos.y)))
     win.blit(rotated, rect)
+
+def draw_text(win, font, text, pos, color=(255, 255, 255), anchor="center", shadow=True):
+    """Draw text anchored at pos (any pygame.Rect anchor, e.g. "midleft"),
+    with a small drop shadow for readability."""
+    if not text:
+        return
+    render = font.render(text, True, color)
+    rect = render.get_rect(**{anchor: pos})
+    if shadow:
+        win.blit(font.render(text, True, (0, 0, 0)), rect.move(2, 2))
+    win.blit(render, rect)
