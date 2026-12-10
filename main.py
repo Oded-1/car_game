@@ -5,23 +5,23 @@ import math
 import pygame
 
 from car import Controls
-from sim import Sim, ROOT, MAP_SCALE
+from sim import Sim, ROOT, MAP_SCALE, FIXED_DT as DT
 
 pygame.init()
 
 # -- the world (needs no window, so it can be built first) ----------------------
 sim = Sim()
 car, track = sim.car, sim.track
-
 # -- window --------------------------------------------------------------------
 # The window is the track plus a HUD bar on top. The track is drawn on its own
 # `world` surface so game coordinates stay the same as the track image.
 HUD_HEIGHT = 48
-FPS = 60
+FPS = 20
 screen = pygame.display.set_mode((track.width, track.height + HUD_HEIGHT))
 pygame.display.set_caption("Car Game")
 world = pygame.Surface((track.width, track.height))
 clock = pygame.time.Clock()
+accumulator = 0.0
 
 # convert() / convert_alpha() make images much faster to draw (needs the window)
 track_img = sim.track_img.convert_alpha()
@@ -286,12 +286,14 @@ skid_marks = []
 
 
 def restart(to_menu=False):
-    global state, countdown, new_best
+    global state, countdown, new_best, accumulator
     sim.reset()
     skid_marks.clear()
     countdown = COUNTDOWN_SECONDS
     new_best = False
     state = MENU if to_menu else COUNTDOWN
+    accumulator = 0.0
+
 
 
 running = True
@@ -311,12 +313,20 @@ while running:
             elif event.key == pygame.K_r or (sim.finished and enter):
                 restart()
 
+    
     if state == COUNTDOWN:
         countdown -= dt
         if countdown <= 0:
             state = RACING
     elif state == RACING:
-        lap_done = sim.step(read_controls(), dt)
+        accumulator += dt
+        lap_done = False
+        controls = read_controls()   # one keyboard snapshot per frame, used by every step
+        while accumulator >= DT:
+            if sim.step(controls, DT):
+                lap_done = True
+            accumulator -= DT
+        
         if lap_done and (best_time is None or sim.time < best_time):
             best_time, new_best = sim.time, True
             BEST_TIME_FILE.write_text(f"{best_time:.3f}\n")
