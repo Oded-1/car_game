@@ -4,51 +4,39 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Overview
 
-A top-down 2D car racing game built with `pygame-ce` (Pygame Community Edition). Currently a minimal single-track prototype: a player-controlled car with acceleration/friction physics driving around a track image. Driving on grass (anywhere off the opaque track pixels) slows the car and cuts its grip; tire barriers (`track.py`) block shortcuts.
+A top-down 2D car racing game (1-lap time attack) built with `pygame-ce`. The car has drift physics; grass (transparent pixels of `track1.png`) slows it and cuts grip; tire walls block shortcuts. The next goal is training an RL agent to drive the fastest lap (see "Roadmap").
 
 ## Running the game
 
-The repo includes a `.venv` directory, but it was created on a different machine (Linux, `/home/odedtz/car_game_py/.venv` per `.venv/pyvenv.cfg`) and its interpreter symlinks will not resolve here. Create a fresh venv instead of relying on the committed one:
+Venvs are per-machine and gitignored (`.venv*/`). On a new machine:
 
 ```bash
-python3 -m venv .venv
+uv venv --python 3.12
 source .venv/bin/activate
-pip install pygame-ce
+uv pip install pygame-ce
 ```
-
-Then run the game from the repo root (it loads images via relative paths like `public/track1.png`, so the working directory matters):
 
 ```bash
 python main.py
 ```
 
-There is no `requirements.txt`, build step, lint config, or test suite in this repo.
+Paths are resolved from `sim.ROOT` (the repo folder), so the working directory doesn't matter. No `requirements.txt`, lint config or test suite yet.
 
 ## Architecture
 
-Four files make up the whole game:
+Two layers: a **simulation** with no window (`sim.py`, `car.py`, `track.py`) and the **human front-end** (`main.py`). The sim files must never use `pygame.display`/`font`/`key`/`event`, drawing, or `.convert()`, and never import `main` — the AI trains on them headlessly.
 
-- **`main.py`** — entry point. Loads images from `public/`, defines the car classes, and runs the main game loop.
-  - `AbstractCar` — base class holding movement physics: `rotate`, `move_forward`, `move_backward`, `move`, `collide` (mask-based overlap check, currently unused by the loop), `reset`. Subclasses must set class attributes `IMG` and `START_POS`.
-  - `PlayerCar(AbstractCar)` — the only car type currently; adds `reduce_speed` (friction when no input).
-  - `draw(scrn, imgs, player_car)` — blits background/border images then the car, and flips the display.
-  - `move_player(player_car, d_t)` — reads `pygame.key.get_pressed()` (arrows or WASD) and calls the appropriate car methods.
-  - The `while running` loop computes `delta_time` from `clock.tick(FPS)` (clamped to `[0.001, 0.1]`) so movement speed is frame-rate independent, then handles the `QUIT` event, applies input, clears the screen, and draws. Several pipeline steps are stubbed out as empty comments (hitbox setup, collision checks/response, text rendering) — see "Known gaps".
-- **`track.py`** — pure track logic, no rendering needed: `Track` builds a road mask from `track1.png` (transparent = grass), exposes `surface_at`/`grass_ratio`, holds the tire-barrier segments (`TRACK1_WALLS`, in native 900x900 image coords, scaled with the map) plus invisible window-edge walls, and `push_out_circle` for collision. `ray_distance` is there for future AI sensors. `build_wall_surface` pre-renders the tire stacks once.
-  - The car gets `player_car.track = track`; `AbstractCar.move()` calls `apply_surface` (grass speed cap/drag/grip loss, blended by how many wheels are on grass) and sub-steps movement calling `resolve_walls` (3 circles along the car vs wall capsules; low restitution, speed scrubbed, `forward_speed` reset to match). `last_impact` records the last hit speed.
-- **`race.py`** — pure race rules: `Race` state machine (`menu` → `countdown` → `racing` → `finished`), lap timer (sim time, summed `dt`), net finish-line crossings (reversing over the line counts -1, so it can't be cheated), best time persisted to `best_time.txt` (gitignored; pass `best_time_file=None` to disable). The checkpoint check belongs in `Race.update` before a lap is counted. `main.py` draws a HUD bar above the track (the track renders to a separate `world` surface offset by `HUD_HEIGHT`, so game coordinates still match the track image) plus the menu/countdown/results overlays.
-- **`methods.py`** — small Pygame helper functions used by `main.py`: `scale_image` (scales a surface by a factor), `blit_rotate_center` (rotates an image around its own center rather than the top-left corner), `blit_text_center` (centers rendered text on the window).
+- **`track.py`** — track data in native 900x900 image coords (`WALLS` segments, `BLOCKS` filled polygons, `FINISH` line), scaled at load. `Track` holds the road mask (`grass_ratio`), `segments` (walls + block outlines + invisible window edges), `push_out_circle` (collision, walls are capsules of `TIRE_RADIUS`), `finish_crossing` (+1 forward / -1 backward) and `ray_distance` (for future AI sensors).
+- **`car.py`** — `Controls` dataclass (left/right/gas/brake/handbrake) and `Car`. All tuning numbers are class constants. `Car.update(controls, dt)` steers, accelerates/brakes/coasts, then `_move`: grass effects, grip-based slide (`velocity` lerps toward `forward_vector() * forward_speed`), sub-stepped movement with `_resolve_walls` (3 circles vs wall capsules). `velocity` is in screen space. `last_impact` = last wall hit speed.
+- **`sim.py`** — `Sim` loads the track/car images (unconverted), builds `Track` + `Car`; `reset()`; `step(controls, dt=FIXED_DT)` advances physics + lap timer and returns True on the step the lap completes (`finished`, `time`, net `crossings`). Starts racing immediately — no menu/countdown.
+- **`main.py`** — window, `convert_alpha` copies of the images, tire-wall and finish-line pictures, keyboard → `Controls`, skid marks, HUD/menu/countdown/results drawing, game flow (`menu` → `countdown` → `racing`), best time in `best_time.txt` (gitignored). The world surface sits under a `HUD_HEIGHT` bar so game coords match the track image.
 
-Assets live in `public/`: `track1.png` / `track1_border.png` (the track and its collision mask source), `car_red.png` (player sprite), `finish.png` and `ariel.jpeg` (not currently loaded by `main.py`).
+Assets in `public/`: `track1.png`, `track1_border.png` (drawn on top of the track), `car_red.png` (nose points down at angle 0), `finish.png`. `ariel.jpeg` is unused.
 
 ## Known gaps
 
-No checkpoints yet (a lap = crossing the finish line `TRACK1_FINISH` upward after going round; the car starts facing up, `PlayerCar.START_ANGLE = 180`); race is 1 lap. `AbstractCar.collide(mask)` (pixel-perfect mask overlap) is still unused; wall blocking goes through `resolve_walls`. To add/move a tire barrier, edit `TRACK1_WALLS` (straight lines) or `TRACK1_BLOCKS` (filled tire polygons) in `track.py`; each runs down the measured centre of its kerb island or grass channel, so keep new ones off the asphalt.
+No checkpoints (a lap = net +1 finish crossing; reversing over the line counts -1). Main still steps physics with the real frame `dt`, not `FIXED_DT`, so human physics can vary slightly with frame rate. To add/move a tire barrier, edit `WALLS`/`BLOCKS` in `track.py`, down the measured centre of a kerb island or grass channel (off the asphalt).
 
 ## Roadmap: AI player
 
-Once the game itself is finished and polished (full collision handling, win/lose state, etc.), the plan is to train an AI to play it via a neural network + reinforcement learning, rather than scripting it by hand. Implications for earlier work:
-
-- Keep the simulation step (`move`, `collide`, physics) decoupled from Pygame rendering/input where practical, so an RL training loop can step the car/track logic headlessly (no window, no `clock.tick`-bound real time) at high speed across many episodes.
-- Collision detection (grass ratio + `last_impact`) will double as the episode-termination / reward signal (off-track = penalty or episode end), so get it working correctly before building the RL environment on top of it.
-- Expect to eventually wrap the game as a Gym-style environment (`reset()`/`step(action)`/observation+reward) feeding the car's state (position, angle, velocity, sensor/raycast distances to the border, etc.) to the policy network.
+Train an agent with RL (Gymnasium env around `Sim`, PPO via Stable-Baselines3) to beat the human best lap. The user wants to be taught and to write the AI code themselves — explain and review rather than implementing, unless asked. Observations will come from the car state + ray sensors; reward from progress along a track centerline (still to be recorded), wall hits (`last_impact`) and lap completion.

@@ -1,1 +1,3 @@
 best_time.txt
+.venv*/
+__pycache__/
