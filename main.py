@@ -18,7 +18,11 @@ car, track = sim.car, sim.track
 # `world` surface so game coordinates stay the same as the track image.
 HUD_HEIGHT = 48
 FPS = 60
-RECORD_CENTERLINE = True
+RECORD_CENTERLINE = False   # if True, saves the car's centerline to centerline.json (for AI training)
+
+with open(ROOT / "centerline.json", "r", encoding="utf-8") as f:
+    TRACKRUN = json.load(f)
+
 screen = pygame.display.set_mode((track.width, track.height + HUD_HEIGHT))
 pygame.display.set_caption("Car Game")
 world = pygame.Surface((track.width, track.height))
@@ -189,6 +193,10 @@ def draw_world(surf, marks):
         draw_rotated(surf, mark_img, mark["pos"] - pygame.Vector2(2, 5), mark["angle"])
 
     draw_rotated(surf, car_img, (car.x, car.y), car.angle)
+    
+    if show_trackRun:
+        pygame.draw.lines(surf, (0, 200, 255), True, TRACKRUN, 2)
+        #pygame.draw.circle(surf, (0, 0, 0), TRACKRUN, 3)
     # tires go on top so the car slides *under* their edge instead of clipping through
     surf.blit(tire_layer, (0, 0))
 
@@ -286,6 +294,7 @@ best_time = load_best()
 new_best = False
 skid_marks = []
 recorded_points = []
+show_trackRun = False
 
 
 def restart(to_menu=False):
@@ -299,6 +308,7 @@ def restart(to_menu=False):
     new_best = False
     state = MENU if to_menu else COUNTDOWN
     accumulator = 0.0
+    show_trackRun = False
 
 
 
@@ -309,8 +319,14 @@ while running:
     for event in pygame.event.get():
         if event.type == pygame.QUIT:
             running = False
+        
         elif event.type == pygame.KEYDOWN:
             enter = event.key in (pygame.K_RETURN, pygame.K_KP_ENTER)
+            if (event.key == pygame.K_F1):
+                if show_trackRun:
+                    show_trackRun = False
+                else:
+                    show_trackRun = True
             if state == MENU:
                 if enter:
                     restart()
@@ -318,8 +334,7 @@ while running:
                 restart(to_menu=True)
             elif event.key == pygame.K_r or (sim.finished and enter):
                 restart()
-
-    
+            
     if state == COUNTDOWN:
         countdown -= dt
         if countdown <= 0:
