@@ -1,5 +1,6 @@
 """The human-playable game: window, keyboard, menus and all the drawing.
 The world itself (car, track, lap timing) lives in sim.py."""
+import json
 import math
 
 import pygame
@@ -16,7 +17,8 @@ car, track = sim.car, sim.track
 # The window is the track plus a HUD bar on top. The track is drawn on its own
 # `world` surface so game coordinates stay the same as the track image.
 HUD_HEIGHT = 48
-FPS = 20
+FPS = 60
+RECORD_CENTERLINE = True
 screen = pygame.display.set_mode((track.width, track.height + HUD_HEIGHT))
 pygame.display.set_caption("Car Game")
 world = pygame.Surface((track.width, track.height))
@@ -283,12 +285,16 @@ countdown = COUNTDOWN_SECONDS
 best_time = load_best()
 new_best = False
 skid_marks = []
+recorded_points = []
 
 
 def restart(to_menu=False):
     global state, countdown, new_best, accumulator
     sim.reset()
     skid_marks.clear()
+    recorded_points.clear()
+    c = sim.car.center()
+    recorded_points.append([c.x, c.y])
     countdown = COUNTDOWN_SECONDS
     new_best = False
     state = MENU if to_menu else COUNTDOWN
@@ -326,10 +332,25 @@ while running:
             if sim.step(controls, DT):
                 lap_done = True
             accumulator -= DT
-        
+        if RECORD_CENTERLINE:
+            if (math.dist(recorded_points[-1], sim.car.center()) >= 10):
+                c = sim.car.center()
+                recorded_points.append([c.x, c.y])
+
+        if (RECORD_CENTERLINE and lap_done):
+            totalDist = 0 
+            for i in range(len(recorded_points) - 1):
+                totalDist += math.dist(recorded_points[i], recorded_points[i+1])
+            print(f"Number of points: {len(recorded_points)}")
+            print(f"Total distance of centerline: {totalDist}")
+            with open(ROOT / "centerline.json", "w", encoding="utf-8") as f:
+                json.dump(recorded_points, f, indent=4)
+
         if lap_done and (best_time is None or sim.time < best_time):
             best_time, new_best = sim.time, True
             BEST_TIME_FILE.write_text(f"{best_time:.3f}\n")
+            
+
 
     update_skid_marks(skid_marks, dt)
     draw(skid_marks)
