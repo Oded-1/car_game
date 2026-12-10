@@ -1,7 +1,8 @@
+import json
 import time
 
 from car import Controls
-from sim import Sim
+from sim import ROOT, Sim
 import sim
 
 

@@ -9,6 +9,7 @@ from pathlib import Path
 import pygame
 
 from car import Car, Controls
+from centerline import CenterLine
 from track import Track
 
 ROOT = Path(__file__).resolve().parent   # images load no matter where Python starts
@@ -28,11 +29,13 @@ class Sim:
 
         self.track = Track(self.track_img, MAP_SCALE)
         self.car = Car(self.track, *self.car_img.get_size())
+        self.centerline = CenterLine(ROOT,"centerline.json")
         self.reset()
 
     def reset(self):
         """Car back on the grid, clock to zero."""
         self.car.reset()
+        self.progress, self.progress_index = self.centerline.progress(self.car.center())
         self.time = 0.0
         self.finished = False
         # Net crossings of the finish line. The car starts just past it, so 1
@@ -48,6 +51,7 @@ class Sim:
 
         prev_center = self.car.center()
         self.car.update(controls, dt)
+        self.progress, self.progress_index = self.centerline.progress(self.car.center(), self.progress_index)
         self.time += dt
         self.crossings += self.track.finish_crossing(prev_center, self.car.center())
         if self.crossings >= 1:

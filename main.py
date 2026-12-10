@@ -213,7 +213,7 @@ def draw_hud(surf):
               ACCENT if sim.finished else HUD_TEXT)
     speed = round(car.velocity.length() * 0.8)   # px/s shown as "km/h" (top speed = 180)
     draw_text(surf, small_font, f"{speed:3d} km/h", (surf.get_width() - 18, mid_y), anchor="midright")
-
+    draw_text(surf, small_font, f"PROG {sim.progress:.0f} / {sim.centerline.length:.0f}", (surf.get_width() - 18, mid_y + 20), anchor="midright")
 
 def draw_panel(surf, lines, width=460):
     """Dim the track and show a centred box. lines: (text, font, colour)."""
