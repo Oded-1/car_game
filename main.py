@@ -207,7 +207,7 @@ def draw_world(surf, marks):
             hit = c + direction * (value * CarObservations.MAX_DISTANCE)   # 0..1 back to pixels
             pygame.draw.line(surf, (255, 0, 0), c, hit, 2)
             pygame.draw.circle(surf, (255, 255, 0), hit, 3)                # where the ray stopped
-    
+        print(f"forward speed: {car_observations.getForwardSpeed()}    sideways speed: {car_observations.getSidewaysSpeed()}    on grass: {car_observations.getOnGrassVal()}")
         
         #pygame.draw.circle(surf, (0, 0, 0), TRACKRUN, 3)
     # tires go on top so the car slides *under* their edge instead of clipping through

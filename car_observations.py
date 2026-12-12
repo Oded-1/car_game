@@ -7,7 +7,7 @@ from pygame import Vector2
 class CarObservations:
 
     MAX_DISTANCE = 300
-    
+    RAY_ANGLES = [-90, -45, 0, 45, 90]
 
     
     def __init__(self, sim):
@@ -72,14 +72,11 @@ class CarObservations:
     def observe(self):
 
         return np.array([
-            self.ray(-90),
-            self.ray(-45),
-            self.ray(0),
-            self.ray(45),
-            self.ray(90),
+            self.ray(angle) for angle in self.RAY_ANGLES
+        ] + [
             self.getForwardSpeed(),
             self.getSidewaysSpeed(),
             self.getOnGrassVal()
-                     
         ], dtype=np.float32)
+            
             
