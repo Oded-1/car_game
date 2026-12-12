@@ -5,14 +5,17 @@ import math
 
 import pygame
 
+from car_observations import CarObservations
 from car import Controls
 from sim import Sim, ROOT, MAP_SCALE, FIXED_DT as DT
+ 
 
 pygame.init()
 
 # -- the world (needs no window, so it can be built first) ----------------------
 sim = Sim()
 car, track = sim.car, sim.track
+car_observations = CarObservations(sim)
 # -- window --------------------------------------------------------------------
 # The window is the track plus a HUD bar on top. The track is drawn on its own
 # `world` surface so game coordinates stay the same as the track image.
@@ -196,9 +199,20 @@ def draw_world(surf, marks):
     
     if show_trackRun:
         pygame.draw.lines(surf, (0, 200, 255), True, TRACKRUN, 2)
+        c = sim.car.center()
+        angles = [-90, -45, 0, 45, 90]
+        values = [car_observations.ray(angle) for angle in angles]
+        for angle, value in zip(angles, values):    # each angle with its own reading
+            direction = sim.car.forward_vector().rotate(angle)
+            hit = c + direction * (value * CarObservations.MAX_DISTANCE)   # 0..1 back to pixels
+            pygame.draw.line(surf, (255, 0, 0), c, hit, 2)
+            pygame.draw.circle(surf, (255, 255, 0), hit, 3)                # where the ray stopped
+    
+        
         #pygame.draw.circle(surf, (0, 0, 0), TRACKRUN, 3)
     # tires go on top so the car slides *under* their edge instead of clipping through
     surf.blit(tire_layer, (0, 0))
+
 
     if state == RACING and not sim.finished and car.handbrake and car.slip_angle() > 12:
         draw_text(surf, font, "DRIFTING", (surf.get_width() // 2, surf.get_height() // 2), (200, 200, 200))
