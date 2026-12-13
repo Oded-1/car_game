@@ -21,7 +21,7 @@ from stable_baselines3.common.vec_env import SubprocVecEnv
 
 from car_env import CarEnv
 
-TOTAL_STEPS = 500_000
+TOTAL_STEPS = 1_500_000
 N_ENVS = 4            # games running in parallel, one per CPU core (Air has no fan: keep it 4)
 PRINT_EVERY = 40_000
 REPLAY_FOLDER = "replays/"   # fastest lap's actions; play it with watch.py
