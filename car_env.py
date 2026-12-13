@@ -8,9 +8,10 @@ import sim
 
 class CarEnv(gymnasium.Env):
     PROGRESS_SCALE = 10	#10 px of progress = +1 reward
-    TIME_PENALTY = 0.05	#cost of every step ("hurry up")
+    TIME_PENALTY = 0.25	#cost of every step ("hurry up")
     IMPACT_SCALE = 100	#100 px/s wall hit = −1
-    LAP_BONUS = 50	#50 points for finishing the lap
+    LAP_PAR = 30            # lap bonus = (LAP_PAR - lap time) * LAP_BONUS_PER_SEC, never below 0
+    LAP_BONUS_PER_SEC = 20  # so every second faster is worth this much extra
 
     STUCK_TIME = 3
     WRONG_WAY = 200
@@ -35,7 +36,7 @@ class CarEnv(gymnasium.Env):
         self.sim = sim if sim is not None else Sim()   # each env gets its own world
         self.observation = CarObservations(self.sim)
         self.action_space = gymnasium.spaces.Discrete(len(self.ACTIONS))
-        self.observation_space = gymnasium.spaces.Box(low=-1, high=1, shape=(8,), dtype=np.float32)
+        self.observation_space = gymnasium.spaces.Box(low=-1, high=1, shape=(CarObservations.OBS_SIZE,), dtype=np.float32)
 
 
     def reset(self, seed=None, options=None):
@@ -80,52 +81,41 @@ class CarEnv(gymnasium.Env):
             self.last_improve_time = self.sim.time
 
 
-        terminated = False
-        truncated = False
-        if(     self.sim.time > self.MAX_TIME 
-                or self.sim.time-self.last_improve_time > self.STUCK_TIME 
-                or self.best_progress-self.total_progress > self.WRONG_WAY):
-            truncated = True
-        elif(lap_done):
-            terminated = True
-
-        progress = delta / self.PROGRESS_SCALE
-        time_penalty = self.TIME_PENALTY * self.sim.time
-        impact_penalty = self.IMPACT_SCALE * impact
+        # -- reward ---------------------------------------------------------
+        progress = delta / self.PROGRESS_SCALE        # +1 per 10 px along the track
+        time_penalty = self.TIME_PENALTY              # same small cost every step
+        impact_penalty = impact / self.IMPACT_SCALE   # a 100 px/s wall hit = -1
         if lap_done:
-            progress += self.LAP_BONUS
-
+            progress += max(0, (self.LAP_PAR - self.sim.time) * self.LAP_BONUS_PER_SEC)
         reward = progress - time_penalty - impact_penalty
 
-        # -- info: notes for YOU (printing, TensorBoard). The AI never sees it. --
-        # Why the attempt ended. Lap is checked first, so a lap finished on the
-        # same step as a timeout still counts as a lap.
-        # if lap_done:
-        #     reason = "lap"
-        # elif self.sim.time > self.MAX_TIME:
-        #     reason = "timeout"
-        # elif self.sim.time - self.last_improve_time > self.STUCK_TIME:
-        #     reason = "stuck"
-        # elif self.best_progress - self.total_progress > self.WRONG_WAY:
-        #     reason = "wrong_way"
-        # else:
-        #     reason = None                       # still driving
-        #
-        # info = {
-        #     "reason": reason,
-        #     "time": self.sim.time,                     # seconds since the start
-        #     "progress": self.total_progress,           # px along the track (never wraps)
-        #     "best_progress": self.best_progress,
-        #     "lap_fraction": self.best_progress / self.sim.centerline.length,  # 0..1, how much of the lap
-        #     "impact": impact,                          # hardest wall hit this step (px/s)
-        #     "reward_progress": progress,               # the reward split into its parts,
-        #     "reward_time": -time_penalty,              # so you can see which one dominates
-        #     "reward_impact": -impact_penalty,
-        #     "is_success": lap_done,                    # Stable-Baselines3 reads this key: success rate
-        # }
-        # ...then return info as the 5th value:
-        # return self.observation.observe(), float(reward), terminated, truncated, info
-        return self.observation.observe(), reward, terminated,  truncated
+        # -- did the attempt end? (lap is checked first: it's the real ending) --
+        if lap_done:
+            reason = "lap"
+        elif self.sim.time > self.MAX_TIME:
+            reason = "timeout"
+        elif self.sim.time - self.last_improve_time > self.STUCK_TIME:
+            reason = "stuck"
+        elif self.best_progress - self.total_progress > self.WRONG_WAY:
+            reason = "wrong_way"
+        else:
+            reason = None                             # still driving
+        terminated = reason == "lap"                  # the game really ended
+        truncated = reason in ("timeout", "stuck", "wrong_way")   # we cut it short
+
+        # -- info: notes for YOU (printing, graphs). The AI never sees it. --
+        info = {
+            "reason": reason,
+            "time": self.sim.time,                     # seconds since the start
+            "progress": self.total_progress,           # px along the track (never wraps)
+            "lap_fraction": self.best_progress / self.sim.centerline.length,  # 0..1 of the lap
+            "impact": impact,                          # hardest wall hit this step (px/s)
+            "reward_progress": progress,               # the reward split into its parts,
+            "reward_time": -time_penalty,              # so you can see which one dominates
+            "reward_impact": -impact_penalty,
+            "is_success": lap_done,                    # Stable-Baselines3 reads this: success rate
+        }
+        return self.observation.observe(), float(reward), terminated, truncated, info
 
 
 

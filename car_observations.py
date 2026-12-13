@@ -1,3 +1,5 @@
+import math
+
 import numpy as np
 
 
@@ -7,7 +9,9 @@ from pygame import Vector2
 class CarObservations:
 
     MAX_DISTANCE = 300
-    RAY_ANGLES = [-90, -45, 0, 45, 90]
+    RAY_ANGLES = [-90, -60, -35, -15, 0, 15, 35, 60, 90]   # more rays near the front
+    LOOKAHEAD = [0, 5, 9, 18, 27]   # centerline points ahead (~11 px apart): now, ~50, 100, 200, 300 px
+    OBS_SIZE = len(RAY_ANGLES) + 3 + 2 * len(LOOKAHEAD)    # rays + 3 car numbers + sin/cos per lookahead = 22
 
     
     def __init__(self, sim):
@@ -48,26 +52,23 @@ class CarObservations:
     def getOnGrassVal(self):
             return self.sim.car.grass
 
-  # -- 2.4 track direction (TODO, skeleton only) ---------------------------
-    # Tells the AI where the road goes, before the rays can see it.
-    # Returns 8 numbers: sin/cos of the angle between the car's nose and the
-    # centerline direction, now and about 50/100/200 px ahead.
-    #
-    # LOOKAHEAD = [0, 5, 9, 18]     # index steps ahead (points are ~11 px apart)
-    #
-    # def track_direction(self):
-    #     points = self.sim.centerline.points
-    #     n = len(points)
-    #     i = self.sim.progress_index
-    #     fwd = self.sim.car.forward_vector()
-    #     values = []
-    #     for k in self.LOOKAHEAD:
-    #         j = (i + k) % n
-    #         track_dir = points[(j + 1) % n] - points[j]
-    #         angle = fwd.angle_to(track_dir)            # degrees, can be outside -180..180
-    #         # wrap angle into -180..180, convert to radians,
-    #         # then values += [math.sin(...), math.cos(...)]
-    #     return values
+    # -- 2.4 track direction ------------------------------------------------
+    def track_direction(self):
+        """Where the road goes, before the rays can see it: for each LOOKAHEAD,
+        sin and cos of the angle from the car's nose to the centerline there."""
+        points = self.sim.centerline.points
+        n = len(points)
+        i = self.sim.progress_index
+        fwd = self.sim.car.forward_vector()
+        values = []
+        for k in self.LOOKAHEAD:
+            j = (i + k) % n
+            track_dir = points[(j + 1) % n] - points[j]
+            angle = fwd.angle_to(track_dir)               # degrees, can be outside -180..180
+            angle = (angle + 180) % 360 - 180             # wrap into -180..180
+            radians = math.radians(angle)
+            values += [math.sin(radians), math.cos(radians)]
+        return values
 
     def observe(self):
 
@@ -77,6 +78,6 @@ class CarObservations:
             self.getForwardSpeed(),
             self.getSidewaysSpeed(),
             self.getOnGrassVal()
-        ], dtype=np.float32)
+        ] + self.track_direction(), dtype=np.float32)
             
             

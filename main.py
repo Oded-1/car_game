@@ -200,7 +200,7 @@ def draw_world(surf, marks):
     if show_trackRun:
         pygame.draw.lines(surf, (0, 200, 255), True, TRACKRUN, 2)
         c = sim.car.center()
-        angles = [-90, -45, 0, 45, 90]
+        angles = CarObservations.RAY_ANGLES
         values = [car_observations.ray(angle) for angle in angles]
         for angle, value in zip(angles, values):    # each angle with its own reading
             direction = sim.car.forward_vector().rotate(angle)
